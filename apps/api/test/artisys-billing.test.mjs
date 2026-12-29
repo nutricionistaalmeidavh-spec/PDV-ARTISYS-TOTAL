@@ -22,7 +22,7 @@ test('payment delivery authenticates HMAC, fixed tenant binding, period and repl
  const db=await setup(),env={ARTISYS_BILLING_ENABLED:'true',ARTISYS_BILLING_SECRET:secret};
  try{
   const ticket=await createBinding(secret,{tenantId:'company',userId:'owner',expiresAt:at+86400000});
-  await db.prepare('INSERT INTO saas_billing_orders(order_id,tenant_id,owner_user_id,offer_id,plan_key,amount_cents,checkout_url,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind('pay-order','company','owner','monthly','monthly',5900,'https://asaas.com/checkoutSession/show?id=abcdefghijk','idempotency-for-one-order',new Date(at).toISOString()).run();
+  await db.prepare('INSERT INTO saas_billing_orders(order_id,tenant_id,owner_user_id,offer_id,plan_key,amount_cents,checkout_url,idempotency_key,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind('pay-order','company','owner','monthly','monthly',5900,'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=abcdefghijk','idempotency-for-one-order',new Date(at).toISOString()).run();
   const payload={event:'artisys.license.activate',orderId:'pay-order',productId:'pdv-total-saas',email:'owner@example.test',amountCents:5900,currency:'BRL',saleType:'monthly',buyerBinding:ticket,idempotencyKey:'delivery-1'};
   assert.equal((await billingConnectorRoute(await signed(payload,at,{secret:'WRONG'}),db,env,at)).status,401);
   assert.equal((await billingConnectorRoute(await signed(payload,at-400000),db,env,at)).status,401);
@@ -63,7 +63,7 @@ test('orders read authoritative central status, remain tenant-scoped, and never 
   await db.prepare("INSERT INTO saas_subscriptions(tenant_id,plan_key,status,ends_at,updated_at,updated_by) VALUES(?,'trial','TRIAL',?,?,'PUBLIC_SIGNUP')")
    .bind('company','2026-11-02T12:00:00.000Z',stamp).run();
   await db.prepare('INSERT INTO saas_billing_orders VALUES(?,?,?,?,?,?,?,?,?)')
-   .bind('test-order','company','owner','monthly','monthly',8900,'https://asaas.com/checkoutSession/show?id=test','unique-idempotency-key',stamp).run();
+   .bind('test-order','company','owner','monthly','monthly',8900,'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=test','unique-idempotency-key',stamp).run();
   const request=new Request(origin+'/api/v1/tenants/company/billing/orders');
   const run=fetchImpl=>billingCustomerRoute(request,db,env,{userId:'owner'},{profileKey:'OWNER'},'company','billing/orders',at,{fetchImpl});
   for(const status of ['pending','paid','expired','canceled','refunded']){
@@ -96,7 +96,7 @@ test('successful checkout creates a purchase but leaves existing trial unchanged
    calls.push(url);
    if(url.endsWith('/v1/catalog'))return Response.json({offers:[{id:'monthly-offer',productId:'pdv-total-saas',saleType:'monthly',deliveryMode:'webhook',priceCents:8900,name:'Mensal'}]});
    if(url.endsWith('/v1/orders'))return Response.json({order:{id:'12345678-1234-4234-8234-123456789012',amountCents:8900},orderAccessToken:'private-access-token'});
-   return Response.json({checkoutUrl:'https://asaas.com/checkoutSession/show?id=123456'});
+   return Response.json({checkoutUrl:'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=123456'});
   };
   const request=new Request(origin+'/api/v1/tenants/company/billing/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({period:'monthly',idempotencyKey:'checkout-test-idempotency'})});
   assert.equal((await billingCustomerRoute(request,db,env,{userId:'owner'},{profileKey:'OWNER'},'company','billing/checkout',at,{fetchImpl})).status,201);

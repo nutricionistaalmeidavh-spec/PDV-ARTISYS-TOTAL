@@ -59,7 +59,7 @@ function serviceUrl(env){
  return url.origin;
 }
 function validCheckout(url){
- try{const u=new URL(url);return u.protocol==='https:'&&['asaas.com','sandbox.asaas.com'].includes(u.hostname)&&u.pathname.startsWith('/checkoutSession/')&&!u.username&&!u.password;}catch{return false;}
+ try{const u=new URL(url);return u.protocol==='https:'&&/(^|\.)mercadopago\.com(\.br)?$/.test(u.hostname)&&!u.username&&!u.password;}catch{return false;}
 }
 async function offers(env,fetchImpl){
  const base=serviceUrl(env);if(!base)return null;
@@ -93,7 +93,7 @@ export async function billingCustomerRoute(request,db,env,session,member,tenantI
    const allowed=new Set(['pending','paid','canceled','expired','refunded']);
    return out({orders:results.map(({userId,...o})=>({...o,status:allowed.has(states.get(o.orderId)?.status)?states.get(o.orderId).status:'unavailable'})),checkedAt});
   }
-  if(path==='billing/plans'&&request.method==='GET')return out({plans:await offers(env,fetchImpl),provider:'ArtiSys / Asaas'});
+  if(path==='billing/plans'&&request.method==='GET')return out({plans:await offers(env,fetchImpl),provider:'ArtiSys / Mercado Pago'});
   if(path!=='billing/checkout'||request.method!=='POST')return out({error:'Método não permitido.'},405);
   const input=await bodyJson(request),period=input.period,coupon=String(input.couponCode||'').toUpperCase().trim(),idem=input.idempotencyKey;
   if(!['monthly','yearly'].includes(period)||!/^$|^[A-Z0-9_-]{3,40}$/.test(coupon)||typeof idem!=='string'||!/^[A-Za-z0-9_-]{16,120}$/.test(idem))
@@ -111,7 +111,7 @@ export async function billingCustomerRoute(request,db,env,session,member,tenantI
   const created=await order.json(),id=created.order?.id,access=created.orderAccessToken;
   if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id)||typeof access!=='string'||!Number.isInteger(created.order?.amountCents)||created.order.amountCents<1)return out({error:'Resposta de compra inválida.'},502);
   const checkout=await fetchImpl(base+'/v1/orders/'+id+'/checkout',{method:'POST',redirect:'manual',
-   headers:{'content-type':'application/json',authorization:'Bearer '+access},body:JSON.stringify({provider:'asaas'})});
+   headers:{'content-type':'application/json',authorization:'Bearer '+access},body:JSON.stringify({provider:'mercadopago'})});
   if(!checkout.ok)return out({error:'Checkout não confirmado. Verifique a conciliação na central de pagamentos antes de repetir.',gatewayStatus:checkout.status},502);
   const result=await checkout.json(),checkoutUrl=result.checkoutUrl;
   if(!validCheckout(checkoutUrl))return out({error:'Checkout não autorizado.'},502);
